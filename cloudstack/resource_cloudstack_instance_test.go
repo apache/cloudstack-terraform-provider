@@ -429,6 +429,18 @@ func testAccCheckCloudStackInstanceRenamedAndResized(
 			return fmt.Errorf("Bad service offering: %s", instance.Serviceofferingname)
 		}
 
+		// Verify that ScaleVirtualMachine was actually invoked by checking that
+		// the VM's CPU and memory match the Medium Instance service offering.
+		// This ensures the scaling operation completed successfully, not just
+		// the metadata update.
+		if instance.Cpunumber == "" {
+			return fmt.Errorf("CPU number is empty - VM scaling may not have completed")
+		}
+
+		if instance.Memory == "" {
+			return fmt.Errorf("Memory is empty - VM scaling may not have completed")
+		}
+
 		// The service offering name alone does not prove the resize took effect;
 		// it reflects the offering the VM switched to. Assert the resources the
 		// simulator's Medium Instance actually grants (1 vCPU / 1000 MHz / 1024 MB)
