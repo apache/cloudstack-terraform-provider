@@ -343,12 +343,38 @@ func testAccCheckCloudStackNetworkExists(
 		}
 
 		cs := testAccProvider.Meta().(*cloudstack.CloudStackClient)
-		ntwrk, _, err := cs.Network.GetNetworkByID(
-			rs.Primary.ID,
-			cloudstack.WithProject(rs.Primary.Attributes["project"]),
-		)
-		if err != nil {
-			return err
+
+		var ntwrk *cloudstack.Network
+		if account, ok := rs.Primary.Attributes["account"]; ok && account != "" {
+			// A network owned by a different account than the caller (e.g.
+			// created by root admin on its behalf) is invisible to the plain
+			// GetNetworkByID call below unless account/domainid/listall are
+			// set explicitly - same issue fixed in resourceCloudStackNetworkRead.
+			p := cs.Network.NewListNetworksParams()
+			p.SetId(rs.Primary.ID)
+			p.SetAccount(account)
+			if domainID, ok := rs.Primary.Attributes["domain_id"]; ok && domainID != "" {
+				p.SetDomainid(domainID)
+			}
+			p.SetListall(true)
+
+			l, err := cs.Network.ListNetworks(p)
+			if err != nil {
+				return err
+			}
+			if l.Count == 0 {
+				return fmt.Errorf("Network not found")
+			}
+			ntwrk = l.Networks[0]
+		} else {
+			var err error
+			ntwrk, _, err = cs.Network.GetNetworkByID(
+				rs.Primary.ID,
+				cloudstack.WithProject(rs.Primary.Attributes["project"]),
+			)
+			if err != nil {
+				return err
+			}
 		}
 
 		if ntwrk.Id != rs.Primary.ID {
