@@ -194,6 +194,22 @@ func resourceCloudStackNetwork() *schema.Resource {
 				ForceNew: true,
 			},
 
+			"account": {
+				Type:        schema.TypeString,
+				Optional:    true,
+				Computed:    true,
+				ForceNew:    true,
+				Description: "An optional account for the network. Must be used with domain_id.",
+			},
+
+			"domain_id": {
+				Type:        schema.TypeString,
+				Optional:    true,
+				Computed:    true,
+				ForceNew:    true,
+				Description: "An optional domain ID for the network. If the account parameter is used, domain_id must also be used.",
+			},
+
 			"source_nat_ip": {
 				Type:     schema.TypeBool,
 				Optional: true,
@@ -359,6 +375,14 @@ func resourceCloudStackNetworkCreate(d *schema.ResourceData, meta interface{}) e
 		return err
 	}
 
+	if account, ok := d.GetOk("account"); ok {
+		p.SetAccount(account.(string))
+	}
+
+	if domainID, ok := d.GetOk("domain_id"); ok {
+		p.SetDomainid(domainID.(string))
+	}
+
 	// Create the new network
 	r, err := cs.Network.CreateNetwork(p)
 	if err != nil {
@@ -407,31 +431,58 @@ func resourceCloudStackNetworkCreate(d *schema.ResourceData, meta interface{}) e
 func resourceCloudStackNetworkRead(d *schema.ResourceData, meta interface{}) error {
 	cs := meta.(*cloudstack.CloudStackClient)
 
-	// Get the network details
-	// First try with the project from state (if any)
-	project := d.Get("project").(string)
-	n, count, err := cs.Network.GetNetworkByID(
-		d.Id(),
-		cloudstack.WithProject(project),
-	)
+	var n *cloudstack.Network
+	var count int
+	var err error
 
-	// If not found and no explicit project was set, try with projectid=-1
-	// This handles the case where the project was inherited from VPC
-	if count == 0 && project == "" {
+	if account, ok := d.GetOk("account"); ok {
+		// GetNetworkByID's plain listNetworks call only returns resources
+		// visible to the caller's own default scope - a network created
+		// (e.g. by a root admin) under a different account is invisible to
+		// it unless account/domainid/listall are set explicitly.
+		p := cs.Network.NewListNetworksParams()
+		p.SetId(d.Id())
+		p.SetAccount(account.(string))
+		if domainID, ok := d.GetOk("domain_id"); ok {
+			p.SetDomainid(domainID.(string))
+		}
+		p.SetListall(true)
+
+		l, listErr := cs.Network.ListNetworks(p)
+		if listErr != nil {
+			return listErr
+		}
+		count = l.Count
+		if count > 0 {
+			n = l.Networks[0]
+		}
+	} else {
+		// Get the network details
+		// First try with the project from state (if any)
+		project := d.Get("project").(string)
 		n, count, err = cs.Network.GetNetworkByID(
 			d.Id(),
-			cloudstack.WithProject("-1"),
+			cloudstack.WithProject(project),
 		)
+
+		// If not found and no explicit project was set, try with projectid=-1
+		// This handles the case where the project was inherited from VPC
+		if count == 0 && project == "" {
+			n, count, err = cs.Network.GetNetworkByID(
+				d.Id(),
+				cloudstack.WithProject("-1"),
+			)
+		}
+	}
+
+	if count == 0 {
+		log.Printf(
+			"[DEBUG] Network %s does no longer exist", d.Get("name").(string))
+		d.SetId("")
+		return nil
 	}
 
 	if err != nil {
-		if count == 0 {
-			log.Printf(
-				"[DEBUG] Network %s does no longer exist", d.Get("name").(string))
-			d.SetId("")
-			return nil
-		}
-
 		return err
 	}
 
@@ -453,6 +504,13 @@ func resourceCloudStackNetworkRead(d *schema.ResourceData, meta interface{}) err
 		n.Aclid = none
 	}
 	d.Set("acl_id", n.Aclid)
+
+	if _, ok := d.GetOk("account"); ok {
+		d.Set("account", n.Account)
+	}
+	if _, ok := d.GetOk("domain_id"); ok {
+		d.Set("domain_id", n.Domainid)
+	}
 
 	tags := make(map[string]interface{})
 	for _, tag := range n.Tags {
