@@ -132,6 +132,13 @@ The following arguments are supported:
     specified and `vpc_id` is provided, the project will be automatically
     inherited from the VPC.
 
+* `account` - (Optional) An optional account for the network. Must be used
+    with `domain_id`. Changing this forces a new resource to be created.
+
+* `domain_id` - (Optional) An optional domain ID for the network. If the
+    `account` parameter is used, `domain_id` must also be used. Changing this
+    forces a new resource to be created.
+
 * `source_nat_ip` - (Optional) If set to `true` a public IP will be associated
     with the network. This is mainly used when the network supports the source
     NAT service which claims the first associated IP address. This prevents the
