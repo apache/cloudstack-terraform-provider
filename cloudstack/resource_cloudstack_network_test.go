@@ -80,6 +80,30 @@ func TestAccCloudStackNetwork_project(t *testing.T) {
 	})
 }
 
+func TestAccCloudStackNetwork_account(t *testing.T) {
+	var network cloudstack.Network
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:     func() { testAccPreCheck(t) },
+		Providers:    testAccProviders,
+		CheckDestroy: testAccCheckCloudStackNetworkDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccCloudStackNetwork_account,
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckCloudStackNetworkExists(
+						"cloudstack_network.foo", &network),
+					resource.TestCheckResourceAttr(
+						"cloudstack_network.foo", "account", "terraform-network-account"),
+					resource.TestCheckResourceAttrPair(
+						"cloudstack_network.foo", "domain_id",
+						"cloudstack_domain.test_domain", "id"),
+				),
+			},
+		},
+	})
+}
+
 func TestAccCloudStackNetwork_vpc(t *testing.T) {
 	var network cloudstack.Network
 
@@ -194,6 +218,30 @@ func TestAccCloudStackNetwork_importProject(t *testing.T) {
 				ResourceName:            "cloudstack_network.foo",
 				ImportState:             true,
 				ImportStateIdPrefix:     "terraform/",
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"bypass_vlan_overlap_check"},
+			},
+		},
+	})
+}
+
+// TestAccCloudStackNetwork_importAccount imports (as root admin) a network
+// owned by an account in a non-root child domain, by ID only - reproducing
+// the cross-domain visibility gap that WithListall(true) fixes on the first
+// post-import read, before account/domain_id are known.
+func TestAccCloudStackNetwork_importAccount(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		PreCheck:     func() { testAccPreCheck(t) },
+		Providers:    testAccProviders,
+		CheckDestroy: testAccCheckCloudStackNetworkDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccCloudStackNetwork_account,
+			},
+
+			{
+				ResourceName:            "cloudstack_network.foo",
+				ImportState:             true,
 				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"bypass_vlan_overlap_check"},
 			},
@@ -319,12 +367,38 @@ func testAccCheckCloudStackNetworkExists(
 		}
 
 		cs := testAccProvider.Meta().(*cloudstack.CloudStackClient)
-		ntwrk, _, err := cs.Network.GetNetworkByID(
-			rs.Primary.ID,
-			cloudstack.WithProject(rs.Primary.Attributes["project"]),
-		)
-		if err != nil {
-			return err
+
+		var ntwrk *cloudstack.Network
+		if account, ok := rs.Primary.Attributes["account"]; ok && account != "" {
+			// A network owned by a different account than the caller (e.g.
+			// created by root admin on its behalf) is invisible to the plain
+			// GetNetworkByID call below unless account/domainid/listall are
+			// set explicitly - same issue fixed in resourceCloudStackNetworkRead.
+			p := cs.Network.NewListNetworksParams()
+			p.SetId(rs.Primary.ID)
+			p.SetAccount(account)
+			if domainID, ok := rs.Primary.Attributes["domain_id"]; ok && domainID != "" {
+				p.SetDomainid(domainID)
+			}
+			p.SetListall(true)
+
+			l, err := cs.Network.ListNetworks(p)
+			if err != nil {
+				return err
+			}
+			if l.Count == 0 {
+				return fmt.Errorf("Network not found")
+			}
+			ntwrk = l.Networks[0]
+		} else {
+			var err error
+			ntwrk, _, err = cs.Network.GetNetworkByID(
+				rs.Primary.ID,
+				cloudstack.WithProject(rs.Primary.Attributes["project"]),
+			)
+			if err != nil {
+				return err
+			}
 		}
 
 		if ntwrk.Id != rs.Primary.ID {
@@ -466,6 +540,32 @@ resource "cloudstack_network" "foo" {
   network_offering = "DefaultIsolatedNetworkOfferingWithSourceNatService"
   project = "terraform"
   zone = "Sandbox-simulator"
+}`
+
+const testAccCloudStackNetwork_account = `
+resource "cloudstack_domain" "test_domain" {
+  name = "terraform-network-domain"
+}
+
+resource "cloudstack_account" "test_account" {
+  username     = "terraform-network-account"
+  password     = "password"
+  first_name   = "Terraform"
+  last_name    = "Account"
+  email        = "terraform-network-account@example.com"
+  account_type = 2
+  role_id      = "4"
+  domain_id    = cloudstack_domain.test_domain.id
+}
+
+resource "cloudstack_network" "foo" {
+  name = "terraform-network"
+  display_text = "terraform-network"
+  cidr = "10.1.1.0/24"
+  network_offering = "DefaultIsolatedNetworkOfferingWithSourceNatService"
+  zone = "Sandbox-simulator"
+  account = cloudstack_account.test_account.username
+  domain_id = cloudstack_domain.test_domain.id
 }`
 
 const testAccCloudStackNetwork_vpc = `
