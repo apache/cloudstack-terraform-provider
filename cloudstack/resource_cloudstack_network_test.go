@@ -225,6 +225,30 @@ func TestAccCloudStackNetwork_importProject(t *testing.T) {
 	})
 }
 
+// TestAccCloudStackNetwork_importAccount imports (as root admin) a network
+// owned by an account in a non-root child domain, by ID only - reproducing
+// the cross-domain visibility gap that WithListall(true) fixes on the first
+// post-import read, before account/domain_id are known.
+func TestAccCloudStackNetwork_importAccount(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		PreCheck:     func() { testAccPreCheck(t) },
+		Providers:    testAccProviders,
+		CheckDestroy: testAccCheckCloudStackNetworkDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccCloudStackNetwork_account,
+			},
+
+			{
+				ResourceName:            "cloudstack_network.foo",
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"bypass_vlan_overlap_check"},
+			},
+		},
+	})
+}
+
 // testAccPreCheckIPv6Support checks if IPv6 tests should run.
 // IPv6 tests are skipped on the CloudStack simulator unless explicitly enabled
 // via the CLOUDSTACK_ENABLE_IPV6_TESTS environment variable.
