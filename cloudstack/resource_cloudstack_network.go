@@ -376,6 +376,9 @@ func resourceCloudStackNetworkCreate(d *schema.ResourceData, meta interface{}) e
 	}
 
 	if account, ok := d.GetOk("account"); ok {
+		if _, ok := d.GetOk("domain_id"); !ok {
+			return fmt.Errorf("domain_id must be set when account is specified")
+		}
 		p.SetAccount(account.(string))
 	}
 
@@ -446,10 +449,21 @@ func resourceCloudStackNetworkRead(d *schema.ResourceData, meta interface{}) err
 		if domainID, ok := d.GetOk("domain_id"); ok {
 			p.SetDomainid(domainID.(string))
 		}
+		if err := setProjectid(p, cs, d); err != nil {
+			return err
+		}
 		p.SetListall(true)
 
 		l, listErr := cs.Network.ListNetworks(p)
 		if listErr != nil {
+			// Normalize the not-found error the same way GetNetworkByID does,
+			// so a deleted network triggers recreation instead of an error.
+			if strings.Contains(listErr.Error(), fmt.Sprintf(
+				"Invalid parameter id value=%s due to incorrect long value format, "+
+					"or entity does not exist", d.Id())) {
+				d.SetId("")
+				return nil
+			}
 			return listErr
 		}
 		count = l.Count
@@ -463,6 +477,7 @@ func resourceCloudStackNetworkRead(d *schema.ResourceData, meta interface{}) err
 		n, count, err = cs.Network.GetNetworkByID(
 			d.Id(),
 			cloudstack.WithProject(project),
+			cloudstack.WithListall(true),
 		)
 
 		// If not found and no explicit project was set, try with projectid=-1
@@ -471,6 +486,7 @@ func resourceCloudStackNetworkRead(d *schema.ResourceData, meta interface{}) err
 			n, count, err = cs.Network.GetNetworkByID(
 				d.Id(),
 				cloudstack.WithProject("-1"),
+				cloudstack.WithListall(true),
 			)
 		}
 	}
@@ -505,12 +521,10 @@ func resourceCloudStackNetworkRead(d *schema.ResourceData, meta interface{}) err
 	}
 	d.Set("acl_id", n.Aclid)
 
-	if _, ok := d.GetOk("account"); ok {
-		d.Set("account", n.Account)
-	}
-	if _, ok := d.GetOk("domain_id"); ok {
-		d.Set("domain_id", n.Domainid)
-	}
+	// Populate from the API response even when omitted from config, so the
+	// actual owner is reflected and re-configuring it later isn't a no-op diff.
+	d.Set("account", n.Account)
+	d.Set("domain_id", n.Domainid)
 
 	tags := make(map[string]interface{})
 	for _, tag := range n.Tags {
