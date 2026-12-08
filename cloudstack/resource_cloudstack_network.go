@@ -28,9 +28,15 @@ import (
 
 	"github.com/apache/cloudstack-go/v2/cloudstack"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
 const none = "none"
+
+// minimumMtu is the smallest MTU CloudStack stores (NetworkService.MINIMUM_MTU).
+// It raises lower values to this one instead of rejecting them, so they are
+// rejected here to avoid a diff on every plan.
+const minimumMtu = 68
 
 func resourceCloudStackNetwork() *schema.Resource {
 	aclidSchema := &schema.Schema{
@@ -166,6 +172,21 @@ func resourceCloudStackNetwork() *schema.Resource {
 				Type:     schema.TypeString,
 				Optional: true,
 				Computed: true,
+			},
+
+			"public_mtu": {
+				Type:          schema.TypeInt,
+				Optional:      true,
+				Computed:      true,
+				ValidateFunc:  validation.IntAtLeast(minimumMtu),
+				ConflictsWith: []string{"vpc_id"},
+			},
+
+			"private_mtu": {
+				Type:         schema.TypeInt,
+				Optional:     true,
+				Computed:     true,
+				ValidateFunc: validation.IntAtLeast(minimumMtu),
 			},
 
 			"network_offering": {
@@ -318,6 +339,14 @@ func resourceCloudStackNetworkCreate(d *schema.ResourceData, meta interface{}) e
 		p.SetNetworkdomain(networkDomain.(string))
 	}
 
+	if publicMtu, ok := d.GetOk("public_mtu"); ok {
+		p.SetPublicmtu(publicMtu.(int))
+	}
+
+	if privateMtu, ok := d.GetOk("private_mtu"); ok {
+		p.SetPrivatemtu(privateMtu.(int))
+	}
+
 	if vlan, ok := d.GetOk("vlan"); ok {
 		p.SetVlan(strconv.Itoa(vlan.(int)))
 	}
@@ -441,6 +470,8 @@ func resourceCloudStackNetworkRead(d *schema.ResourceData, meta interface{}) err
 	d.Set("gateway", n.Gateway)
 	d.Set("network_domain", n.Networkdomain)
 	d.Set("vpc_id", n.Vpcid)
+	d.Set("public_mtu", n.Publicmtu)
+	d.Set("private_mtu", n.Privatemtu)
 
 	// Always set IPv6 fields to detect drift when IPv6 is removed server-side
 	d.Set("ip6cidr", n.Ip6cidr)
@@ -517,6 +548,15 @@ func resourceCloudStackNetworkUpdate(d *schema.ResourceData, meta interface{}) e
 	// Check if the network domain is changed
 	if d.HasChange("network_domain") {
 		p.SetNetworkdomain(d.Get("network_domain").(string))
+	}
+
+	// Check if the MTUs are changed
+	if d.HasChange("public_mtu") {
+		p.SetPublicmtu(d.Get("public_mtu").(int))
+	}
+
+	if d.HasChange("private_mtu") {
+		p.SetPrivatemtu(d.Get("private_mtu").(int))
 	}
 
 	// Check if the network offering is changed

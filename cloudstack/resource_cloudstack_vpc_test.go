@@ -51,6 +51,33 @@ func TestAccCloudStackVPC_basic(t *testing.T) {
 	})
 }
 
+func TestAccCloudStackVPC_mtu(t *testing.T) {
+	var vpc cloudstack.VPC
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:     func() { testAccPreCheckVRMtu(t) },
+		Providers:    testAccProviders,
+		CheckDestroy: testAccCheckCloudStackVPCDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccCloudStackVPC_mtu,
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckCloudStackVPCExists(
+						"cloudstack_vpc.foo", &vpc),
+					testAccCheckCloudStackVPCPublicMTU(&vpc, 1450),
+					resource.TestCheckResourceAttr(
+						"cloudstack_vpc.foo", "public_mtu", "1450"),
+				),
+			},
+			{
+				ResourceName:      "cloudstack_vpc.foo",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
 func TestAccCloudStackVPC_import(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:     func() { testAccPreCheck(t) },
@@ -123,6 +150,17 @@ func testAccCheckCloudStackVPCAttributes(
 	}
 }
 
+func testAccCheckCloudStackVPCPublicMTU(
+	vpc *cloudstack.VPC, publicMtu int) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		if vpc.Publicmtu != publicMtu {
+			return fmt.Errorf("Bad public MTU: expected %d, got %d", publicMtu, vpc.Publicmtu)
+		}
+
+		return nil
+	}
+}
+
 func testAccCheckCloudStackVPCDestroy(s *terraform.State) error {
 	cs := testAccProvider.Meta().(*cloudstack.CloudStackClient)
 
@@ -155,4 +193,13 @@ resource "cloudstack_vpc" "foo" {
   tags = {
     terraform-tag = "true"
   }
+}`
+
+const testAccCloudStackVPC_mtu = `
+resource "cloudstack_vpc" "foo" {
+  name = "terraform-vpc"
+  cidr = "10.0.0.0/8"
+  vpc_offering = "Default VPC offering"
+  zone = "Sandbox-simulator"
+  public_mtu = 1450
 }`

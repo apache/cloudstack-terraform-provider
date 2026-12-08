@@ -39,5 +39,6 @@ The following attributes are exported:
 * `cidr` - The cidr the VPC.
 * `vpc_offering_name` - Vpc offering name the VPC is created from.
 * `network_domain` - The network domain of the VPC.
+* `public_mtu` - The MTU of the VPC router's public interface.
 * `project` - The project name of the VPC.
 * `zone_name` - The name of the zone the VPC belongs to.

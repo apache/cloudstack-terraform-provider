@@ -324,3 +324,20 @@ func TestAddToIPv6_CarryAcrossBytes(t *testing.T) {
 		})
 	}
 }
+
+func TestMTUValidation_RejectsBelowCloudStackMinimum(t *testing.T) {
+	fields := map[string]*schema.Schema{
+		"cloudstack_network.public_mtu":  resourceCloudStackNetwork().Schema["public_mtu"],
+		"cloudstack_network.private_mtu": resourceCloudStackNetwork().Schema["private_mtu"],
+		"cloudstack_vpc.public_mtu":      resourceCloudStackVPC().Schema["public_mtu"],
+	}
+
+	for name, s := range fields {
+		if _, errs := s.ValidateFunc(minimumMtu-1, name); len(errs) == 0 {
+			t.Errorf("%s: expected %d to be rejected", name, minimumMtu-1)
+		}
+		if _, errs := s.ValidateFunc(minimumMtu, name); len(errs) != 0 {
+			t.Errorf("%s: expected %d to be accepted, got %v", name, minimumMtu, errs)
+		}
+	}
+}

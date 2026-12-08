@@ -63,6 +63,11 @@ func dataSourceCloudstackVPC() *schema.Resource {
 				Computed: true,
 			},
 
+			"public_mtu": {
+				Type:     schema.TypeInt,
+				Computed: true,
+			},
+
 			"project": {
 				Type:     schema.TypeString,
 				Computed: true,
@@ -128,6 +133,7 @@ func vpcDescriptionAttributes(d *schema.ResourceData, vpc *cloudstack.VPC) error
 	d.Set("cidr", vpc.Cidr)
 	d.Set("vpc_offering_name", vpc.Vpcofferingname)
 	d.Set("network_domain", vpc.Networkdomain)
+	d.Set("public_mtu", vpc.Publicmtu)
 	d.Set("project", vpc.Project)
 	d.Set("zone_name", vpc.Zonename)
 	d.Set("tags", tagsToMap(vpc.Tags))
