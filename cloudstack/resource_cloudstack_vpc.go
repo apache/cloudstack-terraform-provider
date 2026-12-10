@@ -26,6 +26,7 @@ import (
 
 	"github.com/apache/cloudstack-go/v2/cloudstack"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
 func resourceCloudStackVPC() *schema.Resource {
@@ -67,6 +68,13 @@ func resourceCloudStackVPC() *schema.Resource {
 				Optional: true,
 				Computed: true,
 				ForceNew: true,
+			},
+
+			"public_mtu": {
+				Type:         schema.TypeInt,
+				Optional:     true,
+				Computed:     true,
+				ValidateFunc: validation.IntAtLeast(minimumMtu),
 			},
 
 			"project": {
@@ -130,6 +138,11 @@ func resourceCloudStackVPCCreate(d *schema.ResourceData, meta interface{}) error
 		p.SetNetworkdomain(networkDomain.(string))
 	}
 
+	// Set the MTU of the VPC router's public interface
+	if publicMtu, ok := d.GetOk("public_mtu"); ok {
+		p.SetPublicmtu(publicMtu.(int))
+	}
+
 	// If there is a project supplied, we retrieve and set the project id
 	if err := setProjectid(p, cs, d); err != nil {
 		return err
@@ -175,6 +188,7 @@ func resourceCloudStackVPCRead(d *schema.ResourceData, meta interface{}) error {
 	d.Set("display_text", v.Displaytext)
 	d.Set("cidr", v.Cidr)
 	d.Set("network_domain", v.Networkdomain)
+	d.Set("public_mtu", v.Publicmtu)
 
 	tags := make(map[string]interface{})
 	for _, tag := range v.Tags {
@@ -255,6 +269,22 @@ func resourceCloudStackVPCUpdate(d *schema.ResourceData, meta interface{}) error
 		if err != nil {
 			return fmt.Errorf(
 				"Error updating display test of VPC %s: %s", name, err)
+		}
+	}
+
+	// Check if the public MTU is changed
+	if d.HasChange("public_mtu") {
+		// Create a new parameter struct
+		p := cs.VPC.NewUpdateVPCParams(d.Id())
+
+		// Set the new public MTU
+		p.SetPublicmtu(d.Get("public_mtu").(int))
+
+		// Update the VPC
+		_, err := cs.VPC.UpdateVPC(p)
+		if err != nil {
+			return fmt.Errorf(
+				"Error updating public MTU of VPC %s: %s", name, err)
 		}
 	}
 

@@ -37,8 +37,29 @@ func TestAccVPCDataSource_basic(t *testing.T) {
 				Config: testVPCDataSourceConfig_basic,
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrPair(datasourceName, "name", resourceName, "name"),
+					resource.TestCheckResourceAttrPair(datasourceName, "public_mtu", resourceName, "public_mtu"),
 				),
-				ExpectNonEmptyPlan: true,
+			},
+		},
+	})
+}
+
+func TestAccVPCDataSource_mtu(t *testing.T) {
+	resourceName := "cloudstack_vpc.vpc-resource"
+	datasourceName := "data.cloudstack_vpc.vpc-data-source"
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:  func() { testAccPreCheckVRMtu(t) },
+		Providers: testAccProviders,
+		Steps: []resource.TestStep{
+			{
+				Config: testVPCDataSourceConfig_mtu,
+				Check: resource.ComposeTestCheckFunc(
+					// A non-default value shows the data source reads the
+					// VPC's MTU rather than the zone default of 1500.
+					resource.TestCheckResourceAttr(datasourceName, "public_mtu", "1450"),
+					resource.TestCheckResourceAttrPair(datasourceName, "public_mtu", resourceName, "public_mtu"),
+				),
 			},
 		},
 	})
@@ -48,7 +69,7 @@ const testVPCDataSourceConfig_basic = `
 resource "cloudstack_vpc" "vpc-resource" {
 name         = "test-vpc"
 cidr         = "10.0.0.0/16"
-vpc_offering = "Default VPC Offering"
+vpc_offering = "Default VPC offering"
 zone         = "Sandbox-simulator"
 }
 
@@ -70,3 +91,23 @@ output "vpc-output" {
 value = data.cloudstack_vpc.vpc-data-source
 }
   `
+
+const testVPCDataSourceConfig_mtu = `
+resource "cloudstack_vpc" "vpc-resource" {
+  name         = "test-vpc-mtu"
+  cidr         = "10.0.0.0/16"
+  vpc_offering = "Default VPC offering"
+  zone         = "Sandbox-simulator"
+  public_mtu   = 1450
+}
+
+data "cloudstack_vpc" "vpc-data-source" {
+  filter {
+    name  = "name"
+    value = "test-vpc-mtu"
+  }
+  depends_on = [
+    cloudstack_vpc.vpc-resource
+  ]
+}
+`

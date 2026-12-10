@@ -62,6 +62,19 @@ resource "cloudstack_network" "vpc_network" {
 }
 ```
 
+Isolated network with custom MTUs on the virtual router interfaces:
+
+```hcl
+resource "cloudstack_network" "jumbo" {
+  name             = "test-network-mtu"
+  cidr             = "10.0.0.0/24"
+  network_offering = "DefaultIsolatedNetworkOfferingWithSourceNatService"
+  zone             = "zone-1"
+  public_mtu       = 1450
+  private_mtu      = 1450
+}
+```
+
 ## Argument Reference
 
 The following arguments are supported:
@@ -112,6 +125,23 @@ The following arguments are supported:
 
 * `network_domain` - (Optional) DNS domain for the network.
 
+* `public_mtu` - (Optional) MTU of the network router's public interface.
+    Cannot be combined with `vpc_id`: VPC tiers inherit the public MTU from the
+    VPC (see `cloudstack_vpc`). Requires CloudStack 4.18+. See the note below.
+
+* `private_mtu` - (Optional) MTU of the network router's private (guest)
+    interface. Requires CloudStack 4.18+. See the note below.
+
+~> **Note on MTU:** CloudStack only honours `public_mtu` and `private_mtu` when
+the zone setting `allow.end.users.to.specify.vr.mtu` is `true` (it is `false`
+by default). Otherwise it silently uses the zone maximums
+`vr.public.interface.max.mtu` / `vr.private.interface.max.mtu` (1500 by
+default), and the next plan shows a diff. Values above those maximums are
+capped in the same way. The minimum MTU is 68. Both MTUs can be changed in
+place, but CloudStack only applies the change if the network has a running
+virtual router (for example, not before the first instance is deployed). A
+change CloudStack does not apply shows up as a diff again in the next plan.
+
 * `network_offering` - (Required) The name or ID of the network offering to use
     for this network.
 
@@ -153,6 +183,8 @@ The following attributes are exported:
 * `gateway` - The IPv4 gateway of the network.
 * `ip6gateway` - The IPv6 gateway of the network.
 * `network_domain` - DNS domain for the network.
+* `public_mtu` - The MTU of the network router's public interface.
+* `private_mtu` - The MTU of the network router's private (guest) interface.
 * `source_nat_ip_address` - The associated source NAT IP.
 * `source_nat_ip_id` - The ID of the associated source NAT IP.
 

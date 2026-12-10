@@ -100,6 +100,61 @@ func TestAccCloudStackNetwork_vpc(t *testing.T) {
 	})
 }
 
+func TestAccCloudStackNetwork_mtu(t *testing.T) {
+	var network cloudstack.Network
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:     func() { testAccPreCheckVRMtu(t) },
+		Providers:    testAccProviders,
+		CheckDestroy: testAccCheckCloudStackNetworkDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccCloudStackNetwork_mtu(1450, 1400),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckCloudStackNetworkExists(
+						"cloudstack_network.foo", &network),
+					testAccCheckCloudStackNetworkMTU(&network, 1450, 1400),
+					resource.TestCheckResourceAttr(
+						"cloudstack_network.foo", "public_mtu", "1450"),
+					resource.TestCheckResourceAttr(
+						"cloudstack_network.foo", "private_mtu", "1400"),
+				),
+			},
+			{
+				ResourceName:            "cloudstack_network.foo",
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"bypass_vlan_overlap_check"},
+			},
+		},
+	})
+}
+
+func TestAccCloudStackNetwork_vpcMTU(t *testing.T) {
+	var network cloudstack.Network
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:     func() { testAccPreCheckVRMtu(t) },
+		Providers:    testAccProviders,
+		CheckDestroy: testAccCheckCloudStackNetworkDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccCloudStackNetwork_vpcMTU,
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckCloudStackNetworkExists(
+						"cloudstack_network.foo", &network),
+					// The tier inherits its public MTU from the VPC
+					testAccCheckCloudStackNetworkMTU(&network, 1450, 1400),
+					resource.TestCheckResourceAttr(
+						"cloudstack_network.foo", "public_mtu", "1450"),
+					resource.TestCheckResourceAttr(
+						"cloudstack_network.foo", "private_mtu", "1400"),
+				),
+			},
+		},
+	})
+}
+
 func TestAccCloudStackNetwork_vpcProjectInheritance(t *testing.T) {
 	var network cloudstack.Network
 
@@ -425,6 +480,69 @@ func testAccCheckCloudStackNetworkProjectInherited(
 	}
 }
 
+func testAccCheckCloudStackNetworkMTU(
+	network *cloudstack.Network, publicMtu, privateMtu int) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		if network.Publicmtu != publicMtu {
+			return fmt.Errorf("Bad public MTU: expected %d, got %d", publicMtu, network.Publicmtu)
+		}
+
+		if network.Privatemtu != privateMtu {
+			return fmt.Errorf("Bad private MTU: expected %d, got %d", privateMtu, network.Privatemtu)
+		}
+
+		return nil
+	}
+}
+
+// testAccPreCheckVRMtu skips on CloudStack versions without per-network MTU
+// support (4.18+) and enables the zone setting that lets the API caller pick
+// the VR MTUs. CloudStack otherwise replaces requested MTUs with the zone
+// maximum. The original value is restored when the test ends.
+func testAccPreCheckVRMtu(t *testing.T) {
+	testAccPreCheck(t)
+	requireMinimumCloudStackVersion(t, 4018, "VR MTU")
+
+	const setting = "allow.end.users.to.specify.vr.mtu"
+	cs := newTestClient(t)
+
+	zoneid, _, err := cs.Zone.GetZoneID("Sandbox-simulator")
+	if err != nil {
+		t.Fatalf("Failed to find zone: %v", err)
+	}
+
+	lp := cs.Configuration.NewListConfigurationsParams()
+	lp.SetName(setting)
+	lp.SetZoneid(zoneid)
+	l, err := cs.Configuration.ListConfigurations(lp)
+	if err != nil || l.Count == 0 {
+		t.Fatalf("Failed to read %s: %v", setting, err)
+	}
+
+	original := l.Configurations[0].Value
+	if original == "true" {
+		return
+	}
+
+	set := func(value string) error {
+		p := cs.Configuration.NewUpdateConfigurationParams(setting)
+		p.SetValue(value)
+		p.SetZoneid(zoneid)
+		_, err := cs.Configuration.UpdateConfiguration(p)
+		return err
+	}
+
+	if err := set("true"); err != nil {
+		t.Fatalf("Failed to enable %s: %v", setting, err)
+	}
+
+	t.Cleanup(func() {
+		if err := set(original); err != nil {
+			t.Logf("Failed to restore %s to %q: %v", setting, original, err)
+		}
+	})
+}
+
 func testAccCheckCloudStackNetworkDestroy(s *terraform.State) error {
 	cs := testAccProvider.Meta().(*cloudstack.CloudStackClient)
 
@@ -703,4 +821,36 @@ resource "cloudstack_network" "foo" {
   vpc_id = cloudstack_vpc.foo.id
   zone = cloudstack_vpc.foo.zone
   # Note: project is NOT specified here - it should be inherited from the VPC
+}`
+
+func testAccCloudStackNetwork_mtu(publicMtu, privateMtu int) string {
+	return fmt.Sprintf(`
+resource "cloudstack_network" "foo" {
+  name = "terraform-network"
+  display_text = "terraform-network"
+  cidr = "10.1.1.0/24"
+  network_offering = "DefaultIsolatedNetworkOfferingWithSourceNatService"
+  zone = "Sandbox-simulator"
+  public_mtu = %d
+  private_mtu = %d
+}`, publicMtu, privateMtu)
+}
+
+const testAccCloudStackNetwork_vpcMTU = `
+resource "cloudstack_vpc" "foo" {
+  name = "terraform-vpc"
+  cidr = "10.0.0.0/8"
+  vpc_offering = "Default VPC offering"
+  zone = "Sandbox-simulator"
+  public_mtu = 1450
+}
+
+resource "cloudstack_network" "foo" {
+  name = "terraform-network"
+  display_text = "terraform-network"
+  cidr = "10.1.1.0/24"
+  network_offering = "DefaultIsolatedNetworkOfferingForVpcNetworks"
+  vpc_id = cloudstack_vpc.foo.id
+  zone = cloudstack_vpc.foo.zone
+  private_mtu = 1400
 }`
