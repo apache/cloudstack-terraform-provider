@@ -31,6 +31,22 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
+// isAllPortsTCPUDP reports whether a TCP/UDP rule covers all ports. Depending on
+// the CloudStack version, such a rule comes back as 0/0, -1/-1 or 1/65535.
+func isAllPortsTCPUDP(protocol string, start, end int) bool {
+	p := strings.ToLower(protocol)
+	if p != "tcp" && p != "udp" {
+		return false
+	}
+	// handle various representations of all ports across CloudStack versions
+	if (start == 0 && end == 0) ||
+		(start == -1 && end == -1) ||
+		(start == 1 && end == 65535) {
+		return true
+	}
+	return false
+}
+
 func resourceCloudStackEgressFirewall() *schema.Resource {
 	return &schema.Resource{
 		Create: resourceCloudStackEgressFirewallCreate,
@@ -266,6 +282,17 @@ func createEgressFirewallRule(d *schema.ResourceData, meta interface{}, rule map
 				uuids[port.(string)] = r.Id
 				rule["uuids"] = uuids
 			}
+		} else {
+			// No ports specified - create a rule that encompasses all ports
+			// by not setting startport and endport parameters
+			r, err := cs.Firewall.CreateEgressFirewallRule(p)
+			if err != nil {
+				return fmt.Errorf("failed to create all-ports egress firewall rule: %w", err)
+			}
+			uuids["all"] = r.Id
+			rule["uuids"] = uuids
+			// Remove the ports field since we're creating an all-ports rule
+			delete(rule, "ports")
 		}
 	}
 
@@ -288,7 +315,9 @@ func cidrSetFromList(list string) *schema.Set {
 		return set
 	}
 	for _, cidr := range strings.Split(list, ",") {
-		set.Add(cidr)
+		if cidr = strings.TrimSpace(cidr); cidr != "" {
+			set.Add(cidr)
+		}
 	}
 	return set
 }
@@ -374,11 +403,42 @@ func resourceCloudStackEgressFirewallRead(d *schema.ResourceData, meta interface
 				rule["dest_cidr_list"] = cidrSetFromList(r.Destcidrlist)
 				rules.Add(rule)
 			default:
+				ps, _ := rule["ports"].(*schema.Set)
+				if ps == nil || ps.Len() == 0 {
+					// No ports configured: this is an all-ports TCP/UDP rule
+					id, ok := uuids["all"]
+					if !ok {
+						continue
+					}
+
+					r, ok := ruleMap[id.(string)]
+					if !ok {
+						delete(uuids, "all")
+						continue
+					}
+
+					// Delete the known rule so only unknown rules remain in the ruleMap
+					delete(ruleMap, id.(string))
+
+					if !isAllPortsTCPUDP(r.Protocol, r.Startport, r.Endport) {
+						// The rule was changed outside Terraform, so drop it from state
+						// and let the next apply recreate it
+						delete(uuids, "all")
+						continue
+					}
+
+					rule["protocol"] = r.Protocol
+					rule["cidr_list"] = cidrSetFromList(r.Cidrlist)
+					rule["dest_cidr_list"] = cidrSetFromList(r.Destcidrlist)
+					rules.Add(rule)
+					continue
+				}
+
 				// Create an empty schema.Set to hold all ports
 				ports := &schema.Set{F: schema.HashString}
 
 				// Loop through all ports and retrieve their info
-				for _, port := range rule["ports"].(*schema.Set).List() {
+				for _, port := range ps.List() {
 					id, ok := uuids[port.(string)]
 					if !ok {
 						continue
@@ -583,12 +643,14 @@ func verifyEgressFirewallParams(d *schema.ResourceData) error {
 
 	if !rules && !managed {
 		return fmt.Errorf(
-			"You must supply at least one 'rule' when not using the 'managed' firewall feature")
+			"you must supply at least one 'rule' when not using the 'managed' firewall feature")
 	}
 
 	return nil
 }
 
+// verifyEgressFirewallRuleParams validates egress firewall rule parameters.
+// Note: ports parameter is optional for TCP/UDP protocols - when omitted, the rule will encompass all ports
 func verifyEgressFirewallRuleParams(d *schema.ResourceData, rule map[string]interface{}) error {
 	protocol := rule["protocol"].(string)
 	if strings.ToLower(protocol) != "all" && protocol != "tcp" && protocol != "udp" && protocol != "icmp" {
@@ -599,11 +661,11 @@ func verifyEgressFirewallRuleParams(d *schema.ResourceData, rule map[string]inte
 	if protocol == "icmp" {
 		if _, ok := rule["icmp_type"]; !ok {
 			return fmt.Errorf(
-				"Parameter icmp_type is a required parameter when using protocol 'icmp'")
+				"parameter icmp_type is a required parameter when using protocol 'icmp'")
 		}
 		if _, ok := rule["icmp_code"]; !ok {
 			return fmt.Errorf(
-				"Parameter icmp_code is a required parameter when using protocol 'icmp'")
+				"parameter icmp_code is a required parameter when using protocol 'icmp'")
 		}
 	} else if strings.ToLower(protocol) != "all" {
 		if ports, ok := rule["ports"].(*schema.Set); ok {
@@ -614,16 +676,15 @@ func verifyEgressFirewallRuleParams(d *schema.ResourceData, rule map[string]inte
 						"%q is not a valid port value. Valid options are '80' or '80-90'", port.(string))
 				}
 			}
-		} else {
-			return fmt.Errorf(
-				"Parameter ports is a required parameter when *not* using protocol 'icmp'")
 		}
 	} else if strings.ToLower(protocol) == "all" {
 		if ports, _ := rule["ports"].(*schema.Set); ports.Len() > 0 {
 			return fmt.Errorf(
-				"Parameter ports is not required when using protocol 'ALL'")
+				"parameter ports is not required when using protocol 'ALL'")
 		}
 	}
 
 	return nil
 }
+
+// Formatting fix
