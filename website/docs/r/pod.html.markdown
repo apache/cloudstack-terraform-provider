@@ -43,6 +43,8 @@ The following arguments are supported:
 The following attributes are exported:
 
 * `id` - The instance ID.
+* `vlan_id` - the VLAN ID allocated to the Pod.
+* `zone_name` - the name of the Zone in which the Pod is created.
 
 
 
