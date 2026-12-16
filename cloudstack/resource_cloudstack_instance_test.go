@@ -429,6 +429,29 @@ func testAccCheckCloudStackInstanceRenamedAndResized(
 			return fmt.Errorf("Bad service offering: %s", instance.Serviceofferingname)
 		}
 
+		// The service offering name alone does not prove the resize took effect;
+		// it reflects the offering the VM switched to. Assert the resources the
+		// simulator's Medium Instance actually grants (1 vCPU / 1000 MHz / 1024 MB)
+		// so a switch that leaves the VM on Small's 500 MHz / 512 MB fails here.
+		if instance.Cpunumber != 1 {
+			return fmt.Errorf("Bad CPU number after resize: got %d, want 1", instance.Cpunumber)
+		}
+
+		// A VM that stayed on Small Instance reports 500 MHz / 512 MB.
+		// >= is used rather than == so a future simulator bump to a larger
+		// Medium Instance does not break the test while a no-op resize still fails.
+		if instance.Cpuspeed < 1000 {
+			return fmt.Errorf(
+				"VM was not resized: CPU speed is %d MHz, want at least 1000 (Small Instance is 500)",
+				instance.Cpuspeed)
+		}
+
+		if instance.Memory < 1024 {
+			return fmt.Errorf(
+				"VM was not resized: memory is %d MB, want at least 1024 (Small Instance is 512)",
+				instance.Memory)
+		}
+
 		return nil
 	}
 }
@@ -695,3 +718,35 @@ resource "cloudstack_instance" "foobar" {
   expunge = true
   # Note: project is NOT specified here - it should be inherited from the network
 }`
+
+// TestAccCloudStackInstanceRenamedAndResizedCheckRejectsUnscaled proves the
+// renameAndResize assertion distinguishes a resized VM from one that kept its
+// old service offering's resources. The service offering name changes even when
+// the resize is a no-op, so the resource values are what carry the signal.
+// This needs no CloudStack backend.
+func TestAccCloudStackInstanceRenamedAndResizedCheckRejectsUnscaled(t *testing.T) {
+	resized := &cloudstack.VirtualMachine{
+		Name:                "terraform-updated",
+		Displayname:         "terraform-updated",
+		Serviceofferingname: "Medium Instance",
+		Cpunumber:           1,
+		Cpuspeed:            1000,
+		Memory:              1024,
+	}
+	if err := testAccCheckCloudStackInstanceRenamedAndResized(resized)(nil); err != nil {
+		t.Fatalf("resized VM should pass the check, got: %v", err)
+	}
+
+	// The VM switched offering name but kept Small Instance's 1 vCPU / 500 MHz / 512 MB.
+	unscaled := &cloudstack.VirtualMachine{
+		Name:                "terraform-updated",
+		Displayname:         "terraform-updated",
+		Serviceofferingname: "Medium Instance",
+		Cpunumber:           1,
+		Cpuspeed:            500,
+		Memory:              512,
+	}
+	if err := testAccCheckCloudStackInstanceRenamedAndResized(unscaled)(nil); err == nil {
+		t.Fatal("unscaled VM unexpectedly passed the check: the assertion does not detect a no-op resize")
+	}
+}
