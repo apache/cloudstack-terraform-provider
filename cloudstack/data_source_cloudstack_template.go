@@ -43,6 +43,12 @@ func dataSourceCloudstackTemplate() *schema.Resource {
 				Required: true,
 			},
 
+			"project": {
+				Type:     schema.TypeString,
+				Optional: true,
+				Computed: true,
+			},
+
 			// Computed values
 			"template_id": {
 				Type:     schema.TypeString,
@@ -96,6 +102,11 @@ func dataSourceCloudstackTemplateRead(d *schema.ResourceData, meta interface{}) 
 	p.SetListall(true)
 	p.SetTemplatefilter(d.Get("template_filter").(string))
 
+	// If there is a project supplied, we retrieve and set the project id
+	if err := setProjectid(&p, cs, d); err != nil {
+		return err
+	}
+
 	csTemplates, err := cs.Template.ListTemplates(&p)
 	if err != nil {
 		return fmt.Errorf("Failed to list templates: %s", err)
@@ -132,6 +143,7 @@ func templateDescriptionAttributes(d *schema.ResourceData, template *cloudstack.
 	d.SetId(template.Id)
 	d.Set("template_id", template.Id)
 	d.Set("account", template.Account)
+	d.Set("project", template.Project)
 	d.Set("created", template.Created)
 	d.Set("display_text", template.Displaytext)
 	d.Set("format", template.Format)
