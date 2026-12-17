@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"log"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -136,7 +137,10 @@ func templateDescriptionAttributes(d *schema.ResourceData, template *cloudstack.
 	d.Set("format", template.Format)
 	d.Set("hypervisor", template.Hypervisor)
 	d.Set("name", template.Name)
-	d.Set("size", template.Size)
+	// template.Size is an int64 (bytes) while the schema declares size as a
+	// string, so it must be converted explicitly. Passing the int64 straight
+	// through made the SDK reject the value and leave size empty in state.
+	d.Set("size", strconv.FormatInt(template.Size, 10))
 
 	tags := make(map[string]interface{})
 	for _, tag := range template.Tags {

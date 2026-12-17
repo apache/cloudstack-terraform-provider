@@ -45,4 +45,4 @@ The following attributes are exported:
 * `format` - The format of the template.
 * `hypervisor` - The hypervisor on which the templates runs.
 * `name` - The template name.
-* `size` - The size of the template.
+* `size` - The size of the template, in bytes.
