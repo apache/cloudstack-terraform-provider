@@ -71,3 +71,43 @@ data "cloudstack_volume" "volume-data-source"{
 	depends_on	=	[cloudstack_volume.volume-resource]
 }
 `
+
+// regression test for https://github.com/apache/cloudstack-terraform-provider/issues/370 :
+// a volume created inside a project was never returned by the data source
+// because listVolumes was called without a projectid.
+func TestAccVolumeDataSource_project(t *testing.T) {
+	resourceName := "cloudstack_disk.volume-project"
+	datasourceName := "data.cloudstack_volume.volume-project-data-source"
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:  func() { testAccPreCheck(t) },
+		Providers: testAccProviders,
+		Steps: []resource.TestStep{
+			{
+				Config: testVolumeDataSourceConfig_project,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrPair(datasourceName, "name", resourceName, "name"),
+					resource.TestCheckResourceAttr(datasourceName, "project", "terraform"),
+				),
+			},
+		},
+	})
+}
+
+const testVolumeDataSourceConfig_project = `
+resource "cloudstack_disk" "volume-project" {
+	name          = "TestProjectVolume"
+	disk_offering = "Small"
+	project       = "terraform"
+	zone          = "Sandbox-simulator"
+}
+
+data "cloudstack_volume" "volume-project-data-source" {
+	project = "terraform"
+	filter {
+		name  = "name"
+		value = "TestProjectVolume"
+	}
+	depends_on = [cloudstack_disk.volume-project]
+}
+`
