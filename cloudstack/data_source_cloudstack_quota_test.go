@@ -23,7 +23,6 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/apache/cloudstack-go/v2/cloudstack"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
@@ -165,8 +164,7 @@ func testAccCheckCloudStackQuotaTariffDataSourceExists(n string) resource.TestCh
 }
 
 func testAccPreCheckQuotaSupport(t *testing.T) {
-	testAccPreCheck(t)
-	cs := testAccProvider.Meta().(*cloudstack.CloudStackClient)
+	cs := newTestClient(t)
 
 	// Try to check if quota is enabled to verify if the feature is available
 	p := cs.Quota.NewQuotaIsEnabledParams()
