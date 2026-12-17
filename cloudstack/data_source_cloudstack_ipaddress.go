@@ -60,6 +60,7 @@ func dataSourceCloudstackIPAddress() *schema.Resource {
 
 			"project": {
 				Type:     schema.TypeString,
+				Optional: true,
 				Computed: true,
 			},
 
@@ -81,6 +82,12 @@ func dataSourceCloudstackIPAddress() *schema.Resource {
 func datasourceCloudStackIPAddressRead(d *schema.ResourceData, meta interface{}) error {
 	cs := meta.(*cloudstack.CloudStackClient)
 	p := cs.Address.NewListPublicIpAddressesParams()
+
+	// If there is a project supplied, we retrieve and set the project id
+	if err := setProjectid(p, cs, d); err != nil {
+		return err
+	}
+
 	csPublicIPAddresses, err := cs.Address.ListPublicIpAddresses(p)
 
 	if err != nil {
