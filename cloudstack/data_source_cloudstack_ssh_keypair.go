@@ -37,6 +37,12 @@ func dataSourceCloudstackSSHKeyPair() *schema.Resource {
 		Schema: map[string]*schema.Schema{
 			"filter": dataSourceFiltersSchema(),
 
+			"project": {
+				Type:     schema.TypeString,
+				Optional: true,
+				Computed: true,
+			},
+
 			//Computed values
 			"fingerprint": {
 				Type:     schema.TypeString,
@@ -54,6 +60,12 @@ func dataSourceCloudstackSSHKeyPair() *schema.Resource {
 func dataSourceCloudstackSSHKeyPairRead(d *schema.ResourceData, meta interface{}) error {
 	cs := meta.(*cloudstack.CloudStackClient)
 	p := cs.SSH.NewListSSHKeyPairsParams()
+
+	// If there is a project supplied, we retrieve and set the project id
+	if err := setProjectid(p, cs, d); err != nil {
+		return err
+	}
+
 	csSshKeyPairs, err := cs.SSH.ListSSHKeyPairs(p)
 
 	if err != nil {
@@ -84,6 +96,7 @@ func sshKeyPairDescriptionAttributes(d *schema.ResourceData, sshKeyPair *cloudst
 	d.SetId(sshKeyPair.Name)
 	d.Set("fingerprint", sshKeyPair.Fingerprint)
 	d.Set("name", sshKeyPair.Name)
+	d.Set("project", sshKeyPair.Project)
 
 	return nil
 }

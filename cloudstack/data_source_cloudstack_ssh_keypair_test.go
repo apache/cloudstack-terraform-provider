@@ -59,3 +59,43 @@ const testAccSshKeyPairDataSourceConfig_basic = `
   
   }
   `
+
+// regression test for https://github.com/apache/cloudstack-terraform-provider/issues/370 :
+// a key pair registered inside a project was never returned by the data source
+// because listSSHKeyPairs was called without a projectid.
+func TestAccSshKeyPairDataSource_project(t *testing.T) {
+	resourceName := "cloudstack_ssh_keypair.ssh-keypair-project"
+	datasourceName := "data.cloudstack_ssh_keypair.ssh-keypair-project-data"
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:  func() { testAccPreCheck(t) },
+		Providers: testAccProviders,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccSshKeyPairDataSourceConfig_project,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrPair(datasourceName, "id", resourceName, "id"),
+					resource.TestCheckResourceAttr(datasourceName, "project", "terraform"),
+				),
+			},
+		},
+	})
+}
+
+const testAccSshKeyPairDataSourceConfig_project = `
+resource "cloudstack_ssh_keypair" "ssh-keypair-project" {
+	name    = "myProjectKey"
+	project = "terraform"
+}
+
+data "cloudstack_ssh_keypair" "ssh-keypair-project-data" {
+	project = "terraform"
+	filter {
+		name  = "name"
+		value = "myProjectKey"
+	}
+	depends_on = [
+		cloudstack_ssh_keypair.ssh-keypair-project
+	]
+}
+`
