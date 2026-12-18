@@ -24,6 +24,7 @@ data "cloudstack_ipaddress" "ipaddress-data-source"{
 ### Argument Reference
 
 * `filter` - (Required) One or more name/value pairs to filter off of. You can apply filters on any exported attributes.
+* `project` - (Optional) The name of the project to scope the lookup to. When omitted, the lookup returns addresses owned by the caller's account.
 
 ## Attributes Reference
 
