@@ -38,6 +38,7 @@ github:
     - fabiomatavelli
     - rootnomad
     - dheeraj12347
+    - synergiator
 
   copilot_code_review:
     enabled: true
