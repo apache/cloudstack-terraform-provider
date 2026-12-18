@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"log"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -40,6 +41,12 @@ func dataSourceCloudstackTemplate() *schema.Resource {
 			"template_filter": {
 				Type:     schema.TypeString,
 				Required: true,
+			},
+
+			"project": {
+				Type:     schema.TypeString,
+				Optional: true,
+				Computed: true,
 			},
 
 			// Computed values
@@ -95,6 +102,11 @@ func dataSourceCloudstackTemplateRead(d *schema.ResourceData, meta interface{}) 
 	p.SetListall(true)
 	p.SetTemplatefilter(d.Get("template_filter").(string))
 
+	// If there is a project supplied, we retrieve and set the project id
+	if err := setProjectid(&p, cs, d); err != nil {
+		return err
+	}
+
 	csTemplates, err := cs.Template.ListTemplates(&p)
 	if err != nil {
 		return fmt.Errorf("Failed to list templates: %s", err)
@@ -131,12 +143,16 @@ func templateDescriptionAttributes(d *schema.ResourceData, template *cloudstack.
 	d.SetId(template.Id)
 	d.Set("template_id", template.Id)
 	d.Set("account", template.Account)
+	d.Set("project", template.Project)
 	d.Set("created", template.Created)
 	d.Set("display_text", template.Displaytext)
 	d.Set("format", template.Format)
 	d.Set("hypervisor", template.Hypervisor)
 	d.Set("name", template.Name)
-	d.Set("size", template.Size)
+	// template.Size is an int64 (bytes) while the schema declares size as a
+	// string, so it must be converted explicitly. Passing the int64 straight
+	// through made the SDK reject the value and leave size empty in state.
+	d.Set("size", strconv.FormatInt(template.Size, 10))
 
 	tags := make(map[string]interface{})
 	for _, tag := range template.Tags {
