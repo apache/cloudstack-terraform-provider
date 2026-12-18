@@ -107,6 +107,7 @@ func resourceCloudStackCluster() *schema.Resource {
 				Description: "Type of virtual switch used for public traffic in the cluster. Allowed values are, vmwaresvs (for VMware standard vSwitch) and vmwaredvs (for VMware distributed vSwitch)",
 				Type:        schema.TypeString,
 				Required:    true,
+				ForceNew:    true,
 			},
 			"url": {
 				Description: "the URL",
@@ -142,6 +143,38 @@ func resourceCloudStackCluster() *schema.Resource {
 				Description: "the Zone ID for the cluster",
 				Type:        schema.TypeString,
 				Required:    true,
+				ForceNew:    true,
+			},
+			"arch": {
+				Description: "the CPU arch of the cluster: x86_64, aarch64",
+				Type:        schema.TypeString,
+				Optional:    true,
+				Computed:    true,
+			},
+			"pod_name": {
+				Description: "the name of the Pod in which the cluster is created",
+				Type:        schema.TypeString,
+				Computed:    true,
+			},
+			"zone_name": {
+				Description: "the name of the Zone in which the cluster is created",
+				Type:        schema.TypeString,
+				Computed:    true,
+			},
+			"managed_state": {
+				Description: "the managed state of the cluster",
+				Type:        schema.TypeString,
+				Computed:    true,
+			},
+			"cpu_overcommit_ratio": {
+				Description: "the CPU overcommit ratio of the cluster",
+				Type:        schema.TypeString,
+				Computed:    true,
+			},
+			"memory_overcommit_ratio": {
+				Description: "the memory overcommit ratio of the cluster",
+				Type:        schema.TypeString,
+				Computed:    true,
 			},
 		},
 	}
@@ -153,6 +186,9 @@ func resourceCloudStackClusterCreate(d *schema.ResourceData, meta interface{}) e
 	p := cs.Cluster.NewAddClusterParams(d.Get("cluster_name").(string), d.Get("cluster_type").(string), d.Get("hypervisor").(string), d.Get("pod_id").(string), d.Get("zone_id").(string))
 	if v, ok := d.GetOk("allocation_state"); ok {
 		p.SetAllocationstate(v.(string))
+	}
+	if v, ok := d.GetOk("arch"); ok {
+		p.SetArch(v.(string))
 	}
 	if v, ok := d.GetOk("guest_vswitch_name"); ok {
 		p.SetGuestvswitchname(v.(string))
@@ -215,12 +251,18 @@ func resourceCloudStackClusterRead(d *schema.ResourceData, meta interface{}) err
 	}
 
 	d.Set("allocation_state", r.Allocationstate)
+	d.Set("arch", r.Arch)
 	d.Set("cluster_type", r.Clustertype)
+	d.Set("cpu_overcommit_ratio", r.Cpuovercommitratio)
 	d.Set("hypervisor", r.Hypervisortype)
 	d.Set("cluster_name", r.Name)
+	d.Set("managed_state", r.Managedstate)
+	d.Set("memory_overcommit_ratio", r.Memoryovercommitratio)
 	d.Set("ovm3_vip", r.Ovm3vip)
 	d.Set("pod_id", r.Podid)
+	d.Set("pod_name", r.Podname)
 	d.Set("zone_id", r.Zoneid)
+	d.Set("zone_name", r.Zonename)
 
 	return nil
 }
@@ -231,6 +273,9 @@ func resourceCloudStackClusterUpdate(d *schema.ResourceData, meta interface{}) e
 	p := cs.Cluster.NewUpdateClusterParams(d.Id())
 	if v, ok := d.GetOk("allocation_state"); ok {
 		p.SetAllocationstate(v.(string))
+	}
+	if d.HasChange("arch") {
+		p.SetArch(d.Get("arch").(string))
 	}
 	if v, ok := d.GetOk("cluster_name"); ok {
 		p.SetClustername(v.(string))

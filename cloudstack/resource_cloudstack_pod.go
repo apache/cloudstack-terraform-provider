@@ -71,6 +71,17 @@ func resourceCloudStackPod() *schema.Resource {
 				Description: "the Zone ID in which the Pod will be created",
 				Type:        schema.TypeString,
 				Required:    true,
+				ForceNew:    true,
+			},
+			"zone_name": {
+				Description: "the name of the Zone in which the Pod is created",
+				Type:        schema.TypeString,
+				Computed:    true,
+			},
+			"vlan_id": {
+				Description: "the VLAN ID allocated to the Pod",
+				Type:        schema.TypeString,
+				Computed:    true,
 			},
 		},
 	}
@@ -123,7 +134,9 @@ func resourceCloudStackPodRead(d *schema.ResourceData, meta interface{}) error {
 	d.Set("name", r.Name)
 	d.Set("netmask", r.Netmask)
 	d.Set("start_ip", strings.Join(r.Startip, " "))
+	d.Set("vlan_id", strings.Join(r.Vlanid, " "))
 	d.Set("zone_id", r.Zoneid)
+	d.Set("zone_name", r.Zonename)
 
 	return nil
 }
