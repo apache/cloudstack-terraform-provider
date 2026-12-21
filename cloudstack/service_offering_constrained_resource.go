@@ -25,6 +25,7 @@ import (
 	"strconv"
 
 	"github.com/apache/cloudstack-go/v2/cloudstack"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int32planmodifier"
@@ -34,8 +35,9 @@ import (
 )
 
 var (
-	_ resource.Resource              = &serviceOfferingConstrainedResource{}
-	_ resource.ResourceWithConfigure = &serviceOfferingConstrainedResource{}
+	_ resource.Resource                = &serviceOfferingConstrainedResource{}
+	_ resource.ResourceWithConfigure   = &serviceOfferingConstrainedResource{}
+	_ resource.ResourceWithImportState = &serviceOfferingConstrainedResource{}
 )
 
 func NewserviceOfferingConstrainedResource() resource.Resource {
@@ -99,8 +101,28 @@ func (r *serviceOfferingConstrainedResource) Create(ctx context.Context, req res
 	if !plan.ServiceOfferingDiskQosHypervisor.IsNull() {
 		resp.Diagnostics.Append(plan.ServiceOfferingDiskQosHypervisor.As(ctx, &planDiskQosHypervisor, basetypes.ObjectAsOptions{})...)
 	}
-	if !plan.ServiceOfferingDiskOffering.IsNull() {
-		resp.Diagnostics.Append(plan.ServiceOfferingDiskOffering.As(ctx, &planDiskOffering, basetypes.ObjectAsOptions{})...)
+	diskOfferingHasUnknown := false
+
+	if !plan.ServiceOfferingDiskOffering.IsNull() &&
+		!plan.ServiceOfferingDiskOffering.IsUnknown() {
+		for _, attr := range plan.ServiceOfferingDiskOffering.Attributes() {
+			if attr.IsUnknown() {
+				diskOfferingHasUnknown = true
+				break
+			}
+		}
+	}
+
+	if !plan.ServiceOfferingDiskOffering.IsNull() &&
+		!plan.ServiceOfferingDiskOffering.IsUnknown() &&
+		!diskOfferingHasUnknown {
+		resp.Diagnostics.Append(
+			plan.ServiceOfferingDiskOffering.As(
+				ctx,
+				&planDiskOffering,
+				basetypes.ObjectAsOptions{},
+			)...,
+		)
 	}
 	if !plan.ServiceOfferingDiskQosStorage.IsNull() {
 		resp.Diagnostics.Append(plan.ServiceOfferingDiskQosStorage.As(ctx, &planDiskQosStorage, basetypes.ObjectAsOptions{})...)
@@ -150,7 +172,20 @@ func (r *serviceOfferingConstrainedResource) Create(ctx context.Context, req res
 	//
 	plan.Id = types.StringValue(cs.Id)
 
-	//
+	created, _, err := r.client.ServiceOffering.GetServiceOfferingByID(cs.Id)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Error reading created service offering",
+			"Could not read the constrained service offering after creation: "+err.Error(),
+		)
+		return
+	}
+
+	resp.Diagnostics.Append(plan.commonRead(ctx, created)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
@@ -300,4 +335,12 @@ func (r *serviceOfferingConstrainedResource) Configure(_ context.Context, req re
 // Metadata returns the resource type name.
 func (r *serviceOfferingConstrainedResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_service_offering_constrained"
+}
+
+func (r *serviceOfferingConstrainedResource) ImportState(
+	ctx context.Context,
+	req resource.ImportStateRequest,
+	resp *resource.ImportStateResponse,
+) {
+	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
