@@ -752,8 +752,7 @@ resource "cloudstack_network" "foo" {
 resource "cloudstack_instance" "foobar" {
   name = "terraform-test"
   display_name = "terraform-test"
-  service_offering = "Small Inst
-ance"
+  service_offering = "Small Instance"
   network_id = cloudstack_network.foo.id
   template = "CentOS 5.6 (64-bit) no GUI (Simulator)"
   zone = "Sandbox-simulator"
