@@ -32,6 +32,43 @@ func TestAccCloudStackCluster_basic(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config: testAccCloudStackCluster_basic,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(
+						"cloudstack_cluster.test", "cluster_name", "acc_cluster"),
+					resource.TestCheckResourceAttr(
+						"cloudstack_cluster.test", "cluster_type", "CloudManaged"),
+					resource.TestCheckResourceAttr(
+						"cloudstack_cluster.test", "hypervisor", "KVM"),
+					resource.TestCheckResourceAttr(
+						"cloudstack_cluster.test", "arch", "x86_64"),
+					resource.TestCheckResourceAttrSet(
+						"cloudstack_cluster.test", "pod_name"),
+					resource.TestCheckResourceAttrSet(
+						"cloudstack_cluster.test", "zone_name"),
+					resource.TestCheckResourceAttrSet(
+						"cloudstack_cluster.test", "managed_state"),
+					resource.TestCheckResourceAttrSet(
+						"cloudstack_cluster.test", "cpu_overcommit_ratio"),
+					resource.TestCheckResourceAttrSet(
+						"cloudstack_cluster.test", "memory_overcommit_ratio"),
+				),
+			},
+		},
+	})
+}
+
+func TestAccCloudStackCluster_import(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		PreCheck:  func() { testAccPreCheck(t) },
+		Providers: testAccProviders,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccCloudStackCluster_basic,
+			},
+			{
+				ResourceName:      "cloudstack_cluster.test",
+				ImportState:       true,
+				ImportStateVerify: true,
 			},
 		},
 	})

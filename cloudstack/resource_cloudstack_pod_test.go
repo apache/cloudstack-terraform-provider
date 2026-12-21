@@ -32,6 +32,12 @@ func TestAccCloudStackPod_basic(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config: testAccCloudStackPod_basic,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(
+						"cloudstack_pod.test", "name", "acc_pod"),
+					resource.TestCheckResourceAttrSet(
+						"cloudstack_pod.test", "zone_name"),
+				),
 			},
 			// {
 			// 	Config: testAccCloudStackPod_update,
@@ -39,6 +45,23 @@ func TestAccCloudStackPod_basic(t *testing.T) {
 			// 		resource.TestCheckResourceAttr("cloudstack_pod.test", "name", "accpod2"),
 			// 	),
 			// },
+		},
+	})
+}
+
+func TestAccCloudStackPod_import(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		PreCheck:  func() { testAccPreCheck(t) },
+		Providers: testAccProviders,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccCloudStackPod_basic,
+			},
+			{
+				ResourceName:      "cloudstack_pod.test",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
 		},
 	})
 }

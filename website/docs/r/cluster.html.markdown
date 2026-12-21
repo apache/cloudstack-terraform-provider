@@ -29,6 +29,7 @@ resource "cloudstack_cluster" "example" {
 The following arguments are supported:
 
 * `allocation_state` - (Optional) Allocation state of this cluster for allocation of new resources.
+* `arch` - (Optional) the CPU arch of the cluster. Valid values are `x86_64` and `aarch64`.
 * `cluster_name` - (Required) the cluster name.
 * `cluster_type` - (Required) type of the cluster: CloudManaged, ExternalManaged.
 * `guest_vswitch_name` - (Optional) Name of virtual switch used for guest traffic in the cluster. This would override zone wide traffic label setting..
@@ -54,6 +55,11 @@ The following arguments are supported:
 The following attributes are exported:
 
 * `id` - The instance ID.
+* `cpu_overcommit_ratio` - the CPU overcommit ratio of the cluster.
+* `managed_state` - the managed state of the cluster.
+* `memory_overcommit_ratio` - the memory overcommit ratio of the cluster.
+* `pod_name` - the name of the Pod in which the cluster is created.
+* `zone_name` - the name of the Zone in which the cluster is created.
 
 
 
