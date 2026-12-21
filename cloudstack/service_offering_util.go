@@ -141,11 +141,34 @@ func (state *serviceOfferingCommonResourceModel) commonRead(ctx context.Context,
 		cs.Storagetags != "" {
 
 		var v ServiceOfferingDiskOffering
-		if !state.ServiceOfferingDiskOffering.IsNull() {
-			diags.Append(state.ServiceOfferingDiskOffering.As(ctx, &v, basetypes.ObjectAsOptions{})...)
+
+		object := state.ServiceOfferingDiskOffering
+		hasUnknown := object.IsUnknown()
+
+		if !object.IsNull() && !hasUnknown {
+			for _, attr := range object.Attributes() {
+				if attr.IsUnknown() {
+					hasUnknown = true
+					break
+				}
+			}
 		}
+
+		if !object.IsNull() && !hasUnknown {
+			diags.Append(object.As(
+				ctx,
+				&v,
+				basetypes.ObjectAsOptions{},
+			)...)
+		}
+
 		v.commonRead(ctx, cs)
-		obj, d := types.ObjectValueFrom(ctx, state.ServiceOfferingDiskOffering.AttributeTypes(ctx), v)
+
+		obj, d := types.ObjectValueFrom(
+			ctx,
+			state.ServiceOfferingDiskOffering.AttributeTypes(ctx),
+			v,
+		)
 		diags.Append(d...)
 		state.ServiceOfferingDiskOffering = obj
 	}

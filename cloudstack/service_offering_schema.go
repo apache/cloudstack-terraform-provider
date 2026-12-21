@@ -117,7 +117,9 @@ func serviceOfferingMergeCommonSchema(s1 map[string]schema.Attribute) map[string
 		},
 		"disk_offering": schema.SingleNestedAttribute{
 			Optional: true,
+			Computed: true,
 			PlanModifiers: []planmodifier.Object{
+				objectplanmodifier.UseStateForUnknown(),
 				objectplanmodifier.RequiresReplace(),
 			},
 			Attributes: map[string]schema.Attribute{

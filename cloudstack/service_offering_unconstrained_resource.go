@@ -63,8 +63,28 @@ func (r *serviceOfferingUnconstrainedResource) Create(ctx context.Context, req r
 	if !plan.ServiceOfferingDiskQosHypervisor.IsNull() {
 		resp.Diagnostics.Append(plan.ServiceOfferingDiskQosHypervisor.As(ctx, &planDiskQosHypervisor, basetypes.ObjectAsOptions{})...)
 	}
-	if !plan.ServiceOfferingDiskOffering.IsNull() {
-		resp.Diagnostics.Append(plan.ServiceOfferingDiskOffering.As(ctx, &planDiskOffering, basetypes.ObjectAsOptions{})...)
+	diskOfferingHasUnknown := false
+
+	if !plan.ServiceOfferingDiskOffering.IsNull() &&
+		!plan.ServiceOfferingDiskOffering.IsUnknown() {
+		for _, attr := range plan.ServiceOfferingDiskOffering.Attributes() {
+			if attr.IsUnknown() {
+				diskOfferingHasUnknown = true
+				break
+			}
+		}
+	}
+
+	if !plan.ServiceOfferingDiskOffering.IsNull() &&
+		!plan.ServiceOfferingDiskOffering.IsUnknown() &&
+		!diskOfferingHasUnknown {
+		resp.Diagnostics.Append(
+			plan.ServiceOfferingDiskOffering.As(
+				ctx,
+				&planDiskOffering,
+				basetypes.ObjectAsOptions{},
+			)...,
+		)
 	}
 	if !plan.ServiceOfferingDiskQosStorage.IsNull() {
 		resp.Diagnostics.Append(plan.ServiceOfferingDiskQosStorage.As(ctx, &planDiskQosStorage, basetypes.ObjectAsOptions{})...)
@@ -95,6 +115,21 @@ func (r *serviceOfferingUnconstrainedResource) Create(ctx context.Context, req r
 	}
 
 	plan.Id = types.StringValue(cs.Id)
+
+	created, _, err := r.client.ServiceOffering.GetServiceOfferingByID(cs.Id)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Error reading created service offering",
+			"Could not read the unconstrained service offering after creation: "+err.Error(),
+		)
+		return
+	}
+
+	resp.Diagnostics.Append(plan.commonRead(ctx, created)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 
 }
