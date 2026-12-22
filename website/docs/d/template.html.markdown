@@ -33,6 +33,7 @@ data "cloudstack_template" "my_template" {
 * `template_filter` - (Required) The template filter. Possible values are `featured`, `self`, `selfexecutable`, `sharedexecutable`, `executable` and `community` (see the Cloudstack API *listTemplate* command documentation).
 
 * `filter` - (Required) One or more name/value pairs to filter off of. You can apply filters on any exported attributes.
+* `project` - (Optional) The name of the project to scope the lookup to. When omitted, the lookup returns templates owned by the caller's account.
 
 ## Attributes Reference
 
@@ -45,4 +46,5 @@ The following attributes are exported:
 * `format` - The format of the template.
 * `hypervisor` - The hypervisor on which the templates runs.
 * `name` - The template name.
+* `project` - The name of the project the template belongs to.
 * `size` - The size of the template, in bytes.
