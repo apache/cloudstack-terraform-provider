@@ -37,6 +37,12 @@ func dataSourceCloudstackVolume() *schema.Resource {
 		Schema: map[string]*schema.Schema{
 			"filter": dataSourceFiltersSchema(),
 
+			"project": {
+				Type:     schema.TypeString,
+				Optional: true,
+				Computed: true,
+			},
+
 			//Computed values
 			"name": {
 				Type:     schema.TypeString,
@@ -57,6 +63,12 @@ func dataSourceCloudstackVolume() *schema.Resource {
 func datasourceCloudStackVolumeRead(d *schema.ResourceData, meta interface{}) error {
 	cs := meta.(*cloudstack.CloudStackClient)
 	p := cs.Volume.NewListVolumesParams()
+
+	// If there is a project supplied, we retrieve and set the project id
+	if err := setProjectid(p, cs, d); err != nil {
+		return err
+	}
+
 	csVolumes, err := cs.Volume.ListVolumes(p)
 
 	if err != nil {
@@ -95,6 +107,7 @@ func volumeDescriptionAttributes(d *schema.ResourceData, volume *cloudstack.Volu
 	d.Set("name", volume.Name)
 	d.Set("disk_offering_id", volume.Diskofferingid)
 	d.Set("zone_id", volume.Zoneid)
+	d.Set("project", volume.Project)
 
 	return nil
 }
