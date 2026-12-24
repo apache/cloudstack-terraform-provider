@@ -90,13 +90,44 @@ func TestAccCloudStackDisk_deviceID(t *testing.T) {
 		CheckDestroy: testAccCheckCloudStackDiskDestroy,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccCloudStackDisk_deviceID,
+				Config: fmt.Sprintf(testAccCloudStackDisk_deviceID, "expunge = true"),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheckCloudStackDiskExists(
 						"cloudstack_disk.foo", &disk),
 					testAccCheckCloudStackDiskAttributes(&disk),
 					resource.TestCheckResourceAttr(
 						"cloudstack_disk.foo", "device_id", "4"),
+				),
+			},
+		},
+	})
+}
+
+func TestAccCloudStackDisk_defaultExpunge(t *testing.T) {
+	var disk cloudstack.Volume
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:  func() { testAccPreCheck(t) },
+		Providers: testAccProviders,
+		CheckDestroy: func(_ *terraform.State) error {
+			cs := testAccProvider.Meta().(*cloudstack.CloudStackClient)
+			volume, _, err := cs.Volume.GetVolumeByID(disk.Id)
+			if err != nil {
+				return fmt.Errorf("looking up destroyed disk %s: %w", disk.Id, err)
+			}
+			if volume.State != "Destroy" {
+				return fmt.Errorf("expected disk %s to be in state Destroy, got %s", disk.Id, volume.State)
+			}
+
+			_, err = cs.Volume.DeleteVolume(cs.Volume.NewDeleteVolumeParams(disk.Id))
+			return err
+		},
+		Steps: []resource.TestStep{
+			{
+				Config: fmt.Sprintf(testAccCloudStackDisk_deviceID, ""),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckCloudStackDiskExists("cloudstack_disk.foo", &disk),
+					resource.TestCheckResourceAttr("cloudstack_disk.foo", "expunge", "false"),
 				),
 			},
 		},
@@ -117,7 +148,7 @@ func TestAccCloudStackDisk_import(t *testing.T) {
 				ResourceName:            "cloudstack_disk.foo",
 				ImportState:             true,
 				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"shrink_ok", "reattach_on_change"},
+				ImportStateVerifyIgnore: []string{"expunge", "shrink_ok", "reattach_on_change"},
 			},
 		},
 	})
@@ -246,6 +277,7 @@ resource "cloudstack_disk" "foo" {
   attach = false
   disk_offering = "Small"
   zone = "Sandbox-simulator"
+  expunge = true
   tags = {
     terraform-tag = "true"
   }
@@ -256,6 +288,7 @@ resource "cloudstack_disk" "foo" {
   name = "terraform-disk"
   disk_offering = "Small"
   zone = "Sandbox-simulator"
+  expunge = true
 }`
 
 const testAccCloudStackDisk_resize = `
@@ -263,6 +296,7 @@ resource "cloudstack_disk" "foo" {
   name = "terraform-disk"
   disk_offering = "Medium"
   zone = "Sandbox-simulator"
+  expunge = true
 }`
 
 const testAccCloudStackDisk_deviceID = `
@@ -291,6 +325,7 @@ resource "cloudstack_disk" "foo" {
   disk_offering = "Small"
   virtual_machine_id = cloudstack_instance.foobar.id
   zone = cloudstack_instance.foobar.zone
+  %s
 }`
 
 const testAccCloudStackDisk_deleteProtection = `
@@ -300,6 +335,7 @@ resource "cloudstack_disk" "foo" {
   disk_offering = "Small"
   zone = "Sandbox-simulator"
   delete_protection = %t
+  expunge = true
   tags = {
     terraform-tag = "true"
   }
